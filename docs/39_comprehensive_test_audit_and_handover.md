@@ -655,3 +655,18 @@ Work Order の作成・一覧・運航中の読み取り専用 / 表示モード
 - **品質ゲート**: lint 0 件、typecheck・build 合格。E2E 122 件のうち失敗は §14.4 の既存不具合 2 件（market 契約の見込み搭乗率「—」、1400×900 の詳細パネルのはみ出し 5px）。単体は全件実行の失敗が main の既存失敗と同じ集合で、新規の失敗は 0（全件実行で負荷によるタイムアウトになった 2 件は単独実行で確認。将来モデルの建物群の扱いの漏れで落ちた `paxRoutePending513` は修正済み）。
 - **版上げ（2026-11-24、PO 指示）**: `SIM_MODEL_VERSION` を 10.14 → 10.15。運航ゴールデン 7 件（bus・crossing・game-models・game-weather・legacy-remote・sim・stress）は `simModelVersion` の 1 行、`project`・`normalized-hashes` は版を含むハッシュの 1 行だけが変わることを差分で確認し、PO 承認のうえ再採取した。main の時点で既に失敗していた `project-sim` と幾何 4 件（free-runways・geometry-sample・geometry-starter・routes）は内容の差を含むため再採取せず、台帳の `project-sim` も 10.14 のまま残した（失敗集合は版上げの前後で同一）。
 - **全件実行（2026-11-25、版上げ後のコミット 326d7da）**: typecheck 合格、lint 0 件、build 合格。`npm test` 41 失敗 / 2,362（すべて main の既存失敗。11/22 の main 基準に無かった 2 件 = legacyFingerprint city core・taxiBlocks.arrival のゴーアラウンド時間切れは、現在の origin/main 単体でも失敗することを確認）。`npm run test:e2e` 120 合格・2 失敗（§14.4 の既存不具合: market 契約の見込み搭乗率「—」、1400×900 の詳細パネル 5px はみ出し）。
+
+## 16. 追加対応: 全件テストの既存失敗の修正（2026-11-28、PO 指示「修正して」）
+
+単体の既存失敗 41 件（§15 の全件実行）と E2E の既存不具合 2 件を原因別に切り分けて対応した。テストの前提を変えたものはすべて PO 承認済みで、各テストに根拠のコメントを残した。
+
+- **不具合の修正（コード）**:
+  - 0:00 ちょうどの保存で未締めの前日まで間引き、復元後の日次締めと翌日の計画旅客が 3〜4% ずれる（`src/core/sim/thin.ts`。間引きの境界を「当日 0:00」と `economy.periodStart` の早い方に）。
+  - 1400px 幅で詳細パネルが画面外へはみ出す（`src/ui/operate/operate.css`）。
+  - 性能: 建物に入っていない（area なし）到達不能の旅客グループが、イベント経路で毎 tick 起きて眠り直す空回り（`src/core/sim/passengers.ts` classifySleep）。ターミナルの無い試験空港では件数が日ごとに増え、`nightInbound` 6 件が 200 秒の制限を超えていた（1 件 約 285 秒 → 約 60 秒）。stepGroup が waitSec++ しかしない状態だけタイマーで起こさないようにしたもので、ゴールデン・legacyFingerprint・影照合（従来経路との state 全体一致）は不変。新規 `tests/unit/sim/paxStrandedIdle.test.ts`（修正前のコードで失敗することを確認済み）。
+- **陳腐化したテストの前提の追随**: SK の国際線専用化（PR #67）に伴う国内線の試験を NH へ（traffic・paxConservation・safety・fullflow・E2E phase3）、market 需要 v2 の受入条件 9 への置換、地下に置ける施設の限定（G）、格 8、shellPhase7b・areaCapacity・s_curfewTakeoff の仕様追随。
+- **fullflow 10〜11**: 保存は前日以前に終わった便の記録を間引く設計（5-11）のため、両方に同じ間引きを当てて比較する形に変更（PO 承認）。
+- **ゴールデン再採取（PO 承認）**: 承認済み変更のあと再採取されていなかったもの。二分探索で原因を特定: 幾何 4 件（geometry-sample・geometry-starter・free-runways・routes）は 1970e1d（PR #63 スポット寸法・ターミナル隣接、スポット中心が 1 タイルずれ・エプロン区間長が変化）、project-sim は PR #98 の再採取が #97 統合後にずれていたもの（台帳を 10.15 に）、legacyFingerprint は sample 1 日が 56131df（PR #82 機材提案の重み）、city core 3 日が 80c2682（PR #98 誘導路経路の分散）。
+- **実セーブ・外部ファイルに依存するテスト 7 件**: ファイル（記録先フォルダ）が無い環境では「未検証」と題名に付けて skip（PO 承認）。ファイルがある PC では従来どおり検査する。
+
+**品質ゲート（本作業後）**: typecheck 合格、lint 0 件、build 合格（chunk サイズ警告のみ）。`npm test` 2,354 合格・3 失敗・7 skip（skip は上記の未検証 7 件）。3 失敗はすべて既定 5 秒の制限時間切れ（cargoOps 1 日 sim は単独でも 5.7 秒、taxiBlocks.run 2 件は並列実行時のみ。アサーションは合格）で、扱いは PO 判断待ち（docs/10 R-08）。`npm run test:e2e` 122 件すべて合格（§14.4 の既存不具合 2 件は解消）。

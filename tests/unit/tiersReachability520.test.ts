@@ -20,6 +20,9 @@ import { DAY_SEC } from '../../src/core/sim/rules';
  */
 const MAX_DAYS = 60;
 const OUT = '/home/hatch/workspace/test/tiers_t8_results.json';
+/** 記録先のフォルダは PO の PC にしかない。無い環境では「未検証」として skip する（2026-11-28 PO 承認） */
+const NO_OUT_DIR = !fs.existsSync(OUT.slice(0, OUT.lastIndexOf('/')));
+const UNVERIFIED = NO_OUT_DIR ? '（未検証: 記録先フォルダなし）' : '';
 
 interface DayLog {
   day: number;
@@ -76,7 +79,7 @@ function runSeed(seed: string, useCity: boolean): { reached: Record<string, numb
 }
 
 describe('5-20 T8 格の到達可能性（有機的検証）', () => {
-  it('seed A: 貪欲運航で格の到達日数を記録する', () => {
+  it.skipIf(NO_OUT_DIR)(`seed A: 貪欲運航で格の到達日数を記録する${UNVERIFIED}`, () => {
     const { reached, log } = runSeed('t8-alpha', true);
     console.log('seed t8-alpha reached:', JSON.stringify(reached), 'days run:', log.length, 'final:', JSON.stringify(log[log.length - 1]));
     // 仕様の期待値ではなく、ハーネス自体の健全性だけを確認する（格は下がらない・日報が積まれる）
@@ -84,7 +87,7 @@ describe('5-20 T8 格の到達可能性（有機的検証）', () => {
     for (let i = 1; i < log.length; i++) expect(log[i]!.tier).toBeGreaterThanOrEqual(log[i - 1]!.tier);
   }, 900_000);
 
-  it('seed B: 貪欲運航で格の到達日数を記録する', () => {
+  it.skipIf(NO_OUT_DIR)(`seed B: 貪欲運航で格の到達日数を記録する${UNVERIFIED}`, () => {
     const { reached, log } = runSeed('t8-beta', false);
     console.log('seed t8-beta reached:', JSON.stringify(reached), 'days run:', log.length, 'final:', JSON.stringify(log[log.length - 1]));
     expect(log.length).toBeGreaterThan(0);

@@ -4,7 +4,7 @@
  "game-models.golden.json": "skyport-sim-10.15",
  "game-weather.golden.json": "skyport-sim-10.15",
  "legacy-remote-sim.golden.json": "skyport-sim-10.15",
- "project-sim.golden.json": "skyport-sim-10.14",
+ "project-sim.golden.json": "skyport-sim-10.15",
  "sim-midrun.golden.json": "skyport-sim-10.15",
  "sim.golden.json": "skyport-sim-10.15",
  "stress-sim.golden.json": "skyport-sim-10.15"

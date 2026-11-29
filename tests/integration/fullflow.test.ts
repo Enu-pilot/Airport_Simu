@@ -28,6 +28,7 @@ import { aggregate, airportKpis } from '../../src/core/analytics/kpi';
 import { changeScenarioAircraft, compareResults, createScenario, duplicateScenario, runScenario, catalogDiff } from '../../src/core/scenario/scenario';
 import { buildProject, effectiveModels, restoreSimulation, serializeProject, validateProject } from '../../src/core/io/project';
 import { exportLayout } from '../../src/core/io/serialize';
+import { thinSnapshotState } from '../../src/core/sim/thin';
 
 const NOW = '2026-11-10T00:00:00Z';
 
@@ -140,7 +141,10 @@ describe('総合テスト: 新規作成 → 建設 → 機種割り当て → �
     expect(b.company!.cash).toBe(sim.company!.cash);
     step(sim, 3600);
     step(b, 3600);
-    expect(JSON.stringify(b.state)).toBe(JSON.stringify(sim.state));
+    // 保存は前日以前に終わった便の記録を間引く（5-11、sim/thin.ts）ため、続きの比較は両方に同じ間引きを当てて行う
+    // （2026-11-28 PO 承認）。間引かれるのは終わった過去の記録だけで、続きの運航・経営は完全一致を要求する。
+    const thinned = (state: typeof sim.state) => { const copy = structuredClone(state); thinSnapshotState(copy); return JSON.stringify(copy); };
+    expect(thinned(b.state)).toBe(thinned(sim.state));
     expect(b.company!.cash).toBe(sim.company!.cash);
   });
 
