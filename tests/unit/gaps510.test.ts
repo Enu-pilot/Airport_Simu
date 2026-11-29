@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { addContract, createSandboxCompany } from '../../src/core/economy/company';
 import { defaultCity } from '../../src/core/economy/city';
@@ -9,6 +9,11 @@ import { createSampleAirport } from '../../src/core/sample/sampleAirport';
 import { addDisruption } from '../../src/core/sim/disruptions';
 import { checkInvariants } from '../../src/core/sim/invariants';
 import { createSimulation, stepSimulation } from '../../src/core/sim/simulation';
+
+/** 実セーブは PO の PC にしかない。無い環境では「未検証」として skip する（2026-11-28 PO 承認） */
+const REAL_SAVE = '/home/hatch/workspace/user/files/skyport-test2_hard-20261118-1052.skyport.json';
+const NO_SAVE = !existsSync(REAL_SAVE);
+const UNVERIFIED = NO_SAVE ? '（未検証: 実セーブなし）' : '';
 
 describe('5-10 テスト補完: 都市イベント（ストア）', () => {
   const setup = (cash: number) => {
@@ -85,8 +90,8 @@ describe('5-10 テスト補完: 複合障害', () => {
 });
 
 describe('5-10 テスト補完: 実ファイルの読み込み', () => {
-  it('実際のプレイヤーのセーブ（形式 v6）がプロジェクト検証を通る', () => {
-    const text = readFileSync('/home/hatch/workspace/user/files/skyport-test2_hard-20261118-1052.skyport.json', 'utf8');
+  it.skipIf(NO_SAVE)(`実際のプレイヤーのセーブ（形式 v6）がプロジェクト検証を通る${UNVERIFIED}`, () => {
+    const text = readFileSync(REAL_SAVE, 'utf8');
     const report = validateProject(text, { fallbackCompany: createSandboxCompany('real510') });
     expect(report.errors).toEqual([]);
     expect(report.ok).toBe(true);

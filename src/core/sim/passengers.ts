@@ -765,6 +765,11 @@ interface PaxSleepEntry {
   wakeAt: number | null;
   /** 睡眠中も毎 tick waitSec++ する状態か（従来 stepGroup が加算する状態） */
   inc: boolean;
+  /**
+   * 建物に入っていない（area なし）到達不能グループ。stepGroup は waitSec++ しかしないため、
+   * タイマーでは起こさず、area が付く・noGate の入口戻しの条件がそろうときだけ起こす（2026-11-28 性能修正）
+   */
+  idleNoArea?: true;
 }
 
 interface PaxEventRuntime {
@@ -889,8 +894,12 @@ function sleepSignature(state: SimState, g: PaxGroup): Omit<PaxSleepEntry, 'wake
   };
 }
 
+/** stranded で area なしのとき stepGroup が実処理をする条件（入口戻し・再計画）。それ以外は waitSec++ のみ */
+const strandedNoAreaIdle = (g: PaxGroup): boolean => g.state === 'stranded' && !g.area && !(g.reason === 'noGate' && g.terminalId);
+
 function sleepSignatureChanged(state: SimState, e: PaxSleepEntry, g: PaxGroup): boolean {
   return (
+    (e.idleNoArea === true && !strandedNoAreaIdle(g)) ||
     e.state !== g.state ||
     e.retryAt !== g.retryAt ||
     e.serviceUntil !== g.serviceUntil ||
@@ -922,6 +931,10 @@ function classifySleep(state: SimState, g: PaxGroup): PaxSleepEntry | null {
       return g.facility ? { ...sig, wakeAt: null, inc: false } : { ...sig, wakeAt: g.serviceUntil, inc: false };
     case 'stranded':
     case 'waitingFacility':
+      // area なしの到達不能グループは retryAt が過ぎても stepGroup が waitSec++ しかしない。
+      // 従来は retryAt（過去）のタイマーで毎 tick 起きて眠り直していた（件数に比例する空回り）。
+      // waitSec は睡眠中の inc で同じく毎 tick 加算されるため、結果は同一
+      if (strandedNoAreaIdle(g)) return { ...sig, wakeAt: null, inc: true, idleNoArea: true };
       return { ...sig, wakeAt: g.retryAt, inc: true };
     case 'waitingBaggage':
       // 手荷物がベルトに出る/回収されるたびに署名（bagVersion）が変わって起きる（PERF4-4）。

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { effectiveModels, restoreSimulation } from '../../src/core/io/project';
 import { thinSnapshotState } from '../../src/core/sim/thin';
@@ -8,9 +8,14 @@ import { createSampleAirport } from '../../src/core/sample/sampleAirport';
 import { createSimulation, stepSimulation } from '../../src/core/sim/simulation';
 import { DAY_SEC } from '../../src/core/sim/rules';
 
+/** 実セーブは PO の PC にしかない。無い環境では「未検証」として skip する（2026-11-28 PO 承認） */
+const REAL_SAVE = '/home/hatch/workspace/user/files/skyport-test2_hard-20261118-1052.skyport.json';
+const NO_SAVE = !existsSync(REAL_SAVE);
+const UNVERIFIED = NO_SAVE ? '（未検証: 実セーブなし）' : '';
+
 describe('5-11 保存データの間引き', () => {
-  it('実セーブ: 間引いても復元でき、生きている機体の参照は壊れない', () => {
-    const raw = JSON.parse(readFileSync('/home/hatch/workspace/user/files/skyport-test2_hard-20261118-1052.skyport.json', 'utf8'));
+  it.skipIf(NO_SAVE)(`実セーブ: 間引いても復元でき、生きている機体の参照は壊れない${UNVERIFIED}`, () => {
+    const raw = JSON.parse(readFileSync(REAL_SAVE, 'utf8'));
     const state = structuredClone(raw.sim.state) as SimState;
     thinSnapshotState(state);
     for (const a of Object.values(state.aircraft)) {
