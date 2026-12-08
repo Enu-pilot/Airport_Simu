@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createStarterAirfield } from '../../src/core/sample/starterAirfield';
 import { analyzeAccess } from '../../src/core/access/model';
@@ -7,6 +7,11 @@ import { analyzeLayout } from '../../src/core/validation/validate';
 import { placeFacility } from '../../src/core/layout/operations';
 import type { AirportLayout } from '../../src/core/model/types';
 import { must } from './helpers';
+
+/** 実セーブは PO の PC にしかない。無い環境では「未検証」として skip する（2026-11-28 PO 承認） */
+const REAL_SAVE = '/home/hatch/workspace/user/files/skyport-mainplay1-20261118-1842.skyport.json';
+const NO_SAVE = !existsSync(REAL_SAVE);
+const UNVERIFIED = NO_SAVE ? '（未検証: 実セーブなし）' : '';
 
 /**
  * 地下の道路・鉄道と敷地外接続の判定／表示の一致（docs/15 §1）。
@@ -85,8 +90,8 @@ describe('地下の道路と敷地外接続', () => {
     expect(allCodes(l)).toContain('ROAD_NO_ENTRANCE');
   });
 
-  it('実セーブ mainplay1（地下道路→ランプ→地上道路）: 車・バスが使え、アクセス警告が出ない', () => {
-    const raw = JSON.parse(readFileSync('/home/hatch/workspace/user/files/skyport-mainplay1-20261118-1842.skyport.json', 'utf8'));
+  it.skipIf(NO_SAVE)(`実セーブ mainplay1（地下道路→ランプ→地上道路）: 車・バスが使え、アクセス警告が出ない${UNVERIFIED}`, () => {
+    const raw = JSON.parse(readFileSync(REAL_SAVE, 'utf8'));
     const layout = raw.layout as AirportLayout;
     const a = analyzeAccess(layout, { city: raw.company.city, day: raw.company.day });
     expect(a.entrances).toBe(1);

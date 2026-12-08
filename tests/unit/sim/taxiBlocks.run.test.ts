@@ -50,7 +50,9 @@ describe('2-03 taxiBlocks.run: 区間ごとの走行（途中状態を 10 秒ご
     });
   }
 
-  it('混在（S / M）: 必要長の合計で入る。regional70 と narrow180 の 8 機の同時出発で違反 0・全機出発', () => {
+  // 制限時間: 6 時間 × 3 シードの sim を10 秒ごとの不変条件検査つきで回すため、既定の 5 秒では並列実行時に足りない。
+  // 結果不変の軽量化（docs/39 §17）を行ったうえでの延長（2026-12-08 PO 指示、docs/10 R-08）。検査内容は変えない
+  it('混在（S / M）: 必要長の合計で入る。regional70 と narrow180 の 8 機の同時出発で違反 0・全機出発', { timeout: 60_000 }, () => {
     for (const seed of SEEDS) {
       const sim = createSimulation(asBlock(linearLayout({ stands: 8 })), { seed, settings: manual });
       const t0 = sim.state.now + 20 * 60;
@@ -130,7 +132,9 @@ describe('2-03 taxiBlocks.run: 区間ごとの走行（途中状態を 10 秒ご
     }
   });
 
-  it('滑走路手前の列: 滑走路を一時的に使えなくすると列ができ、先頭だけ holdShort・後ろは taxiOut のまま runwayQueue。再開後に順に離陸（間隔・B4 を検査）', () => {
+  // 制限時間: 6 時間 × 3 シードの sim を10 秒ごとの不変条件検査つきで回すため、既定の 5 秒では並列実行時に足りない。
+  // 結果不変の軽量化（docs/39 §17）を行ったうえでの延長（2026-12-08 PO 指示、docs/10 R-08）。検査内容は変えない
+  it('滑走路手前の列: 滑走路を一時的に使えなくすると列ができ、先頭だけ holdShort・後ろは taxiOut のまま runwayQueue。再開後に順に離陸（間隔・B4 を検査）', { timeout: 60_000 }, () => {
     for (const seed of SEEDS) {
       const sim = createSimulation(asBlock(longApproachLayout(4)), { seed, settings: manual });
       const acs = simultaneous(sim, 4, seed);

@@ -23,6 +23,9 @@ import { must } from './helpers';
  */
 const MAX_DAYS = 45;
 const OUT = '/home/hatch/workspace/test/tiers_t8_investment.json';
+/** 記録先のフォルダは PO の PC にしかない。無い環境では「未検証」として skip する（2026-11-28 PO 承認） */
+const NO_OUT_DIR = !fs.existsSync(OUT.slice(0, OUT.lastIndexOf('/')));
+const UNVERIFIED = NO_OUT_DIR ? '（未検証: 記録先フォルダなし）' : '';
 
 function investedLayout(): AirportLayout {
   let layout = createSampleAirport();
@@ -61,7 +64,7 @@ function investedLayout(): AirportLayout {
 }
 
 describe('5-20 T8 投資ありプレイの格到達可能性', () => {
-  it('投資済みレイアウト + 大都市圏 + 貪欲受諾で格 3 に届く日数を記録する', { timeout: 3000000 }, () => {
+  it.skipIf(NO_OUT_DIR)(`投資済みレイアウト + 大都市圏 + 貪欲受諾で格 3 に届く日数を記録する${UNVERIFIED}`, { timeout: 3000000 }, () => {
     const layout = investedLayout();
     const operable = new Set<string>(operableTypes(createContext(layout)));
     const c = createCareerCompany('t8-invest');

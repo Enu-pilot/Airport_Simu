@@ -92,8 +92,11 @@ const BASELINE: Record<string, string> = {
   // crossing 4 出発/2 ダイバート、sample 27 出発も旧来どおり）。
   // あわせてサンプル空港と stress レイアウトは、新寸法でゲート〜スポット距離が
   // 検証上限を超えないようスポット位置とエプロン誘導路を調整した（配置の追随）。
-  'city core 3 days (no nightOps)': '471a988aeb8a75aa0b58cb3aee7b9d855108e20d9de3ce3e117867a75d1d0c97',
-  'sample airport 1 day': 'f303fa498adfc82b1019013b1d10cb5c8e3e46100d4865bf26b620df0a907a2a',
+  // 2026-11-28 再採取（PO 承認）: 承認済みの変更のあと再採取されていなかった 2 件を現在の出力へ追随。
+  // 二分探索で原因コミットを特定済み: sample は 56131df（PR #82 機材提案の重み）、city core は
+  // 80c2682（PR #98 誘導路経路の分散、SIM 10.14）で初めて変化。レイアウトのみの 4 件は不変。
+  'city core 3 days (no nightOps)': '165eea0bcb232374684f4689526be9d6879929fc9d22766ed92b406b4eb20508',
+  'sample airport 1 day': 'a77ac6dad9f2f8a39b67b7f9549e5a5c329f5080c653da5b5203372a4ee8c4a2',
 };
 
 describe('legacyFingerprint: taxiMode / nightOps なしの運航は T0 の基準値と一致', () => {

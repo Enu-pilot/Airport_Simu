@@ -53,7 +53,9 @@ function runDay(sim: Simulation): void {
 }
 
 describe('5-12 貨物の sim 実便化', () => {
-  it('貨物便が1日運航でき、貨物タスクで折り返し、実績が日報の貨物収支に入る', () => {
+  // 制限時間: 1 日の sim を毎 tick の不変条件検査つきで回すため、既定の 5 秒では並列実行時に足りない。
+  // 結果不変の軽量化（docs/39 §17）を行ったうえでの延長（2026-12-08 PO 指示、docs/10 R-08）。検査内容は変えない
+  it('貨物便が1日運航でき、貨物タスクで折り返し、実績が日報の貨物収支に入る', { timeout: 60_000 }, () => {
     const c = cargoCompany();
     const sim = createSimulation(layoutWithCargoTerminal(), { company: c });
     const cargoFlights = Object.values(sim.state.flights).filter((f) => f.cargo);

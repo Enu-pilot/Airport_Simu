@@ -12,6 +12,16 @@ import type { Simulation } from './simulation';
 import { GROUND_MOVING_STATES, TERMINAL_STATES, type Aircraft, type AircraftState, type CrossingGrant, type SimState } from './types';
 import { complexKeyOfLayout } from '../terminal/serviceComplex';
 
+/** R1: 滑走路の占有が要る状態（毎 tick・機体ごとに参照するため定数にする） */
+const RUNWAY_NEEDS: Partial<Record<AircraftState, string>> = { landing: 'landing', lineUp: 'takeoff', takeoff: 'takeoff' };
+/** T1: 予約を検査する走行状態 */
+const RESERVED_TAXI_STATES: readonly AircraftState[] = ['taxiIn', 'taxiOut', 'docking', 'vacating', 'holdShort', 'lineUp'];
+/** G3: 地上作業が完了しているべき状態 */
+const AFTER_TURNAROUND_STATES: readonly AircraftState[] = ['readyForPushback', 'pushback', 'taxiOut', 'holdShort', 'lineUp', 'takeoff', 'departed'];
+/** B2: 出発手荷物の状態・到着手荷物が取ってはならない状態 */
+const DEP_BAG_STATES: readonly string[] = ['checkedIn', 'sorting', 'madeUp', 'onCart', 'loaded', 'leftBehind', 'offloaded'];
+const ARR_BAG_FORBIDDEN: readonly string[] = ['checkedIn', 'sorting', 'madeUp', 'loaded', 'leftBehind', 'offloaded'];
+
 /** 横断中の機体の状態（経路上を地上走行している） */
 const TAXIING_STATES: readonly AircraftState[] = ['vacating', 'taxiIn', 'docking', 'taxiOut', 'holdShort', 'lineUp'];
 
@@ -134,12 +144,7 @@ export function checkInvariants(sim: Simulation): string[] {
     }
   }
   for (const ac of aircraft) {
-    const needs: Partial<Record<AircraftState, string>> = {
-      landing: 'landing',
-      lineUp: 'takeoff',
-      takeoff: 'takeoff',
-    };
-    const purpose = needs[ac.state];
+    const purpose = RUNWAY_NEEDS[ac.state];
     if (purpose) {
       const rs = ac.runwayId ? state.runways[ac.runwayId] : undefined;
       if (rs?.occupant?.aircraftId !== ac.id) out.push(`R1 ${ac.id}(${ac.state}) が滑走路を占有していない`);
@@ -151,9 +156,12 @@ export function checkInvariants(sim: Simulation): string[] {
   }
 
   // T: 予約の保持者は有効な機体。走行中の機体は現在のエッジと次のノードを予約している
-  for (const [k, acId] of [...Object.entries(state.nodeReservations), ...Object.entries(state.edgeReservations)]) {
-    const ac = state.aircraft[acId];
-    if (!ac || !active(ac.state)) out.push(`T0 ${k} の予約者 ${acId} が無効`);
+  for (const res of [state.nodeReservations, state.edgeReservations]) {
+    for (const k in res) {
+      const acId = res[k]!;
+      const ac = state.aircraft[acId];
+      if (!ac || !active(ac.state)) out.push(`T0 ${k} の予約者 ${acId} が無効`);
+    }
   }
   for (const ac of aircraft) {
     const r = ac.route;
@@ -167,7 +175,7 @@ export function checkInvariants(sim: Simulation): string[] {
     }
     // 区間ごとの走行（state.taxiBlocks）は edgeReservations を使わない。代わりに B1〜B6（checkBlockInvariants）で検査する
     if (state.taxiBlocks) continue;
-    if (!['taxiIn', 'taxiOut', 'docking', 'vacating', 'holdShort', 'lineUp'].includes(ac.state)) continue;
+    if (!RESERVED_TAXI_STATES.includes(ac.state)) continue;
     const i = edgeIndexAt(r, ac.dist);
     const e = ctx.network.edges[r.edges[i]!]!;
     if (e.kind === 'taxiway' && state.edgeReservations[e.id] !== ac.id) out.push(`T1 ${ac.id} が予約なしでエッジ ${e.id} を走行`);
@@ -288,18 +296,24 @@ export function checkGroundInvariants(sim: Simulation, full: boolean): string[] 
     if (u.status === 'broken' && u.taskId) out.push(`G1 故障中の ${u.id} が作業 ${u.taskId} に割り当て`);
   }
   for (const ac of Object.values(state.aircraft)) {
-    if (!['readyForPushback', 'pushback', 'taxiOut', 'holdShort', 'lineUp', 'takeoff', 'departed'].includes(ac.state)) continue;
-    const tasks = (state.aircraftTasks[ac.id] ?? []).map((id) => state.tasks[id]!).filter((t) => t.kind !== 'pushback');
-    if (tasks.length === 0 || tasks.some((t) => t.state !== 'done')) out.push(`G3 ${ac.id}(${ac.state}) の地上作業が未完了`);
+    if (!AFTER_TURNAROUND_STATES.includes(ac.state)) continue;
+    let n = 0;
+    let undone = false;
+    for (const id of state.aircraftTasks[ac.id] ?? []) {
+      const t = state.tasks[id]!;
+      if (t.kind === 'pushback') continue;
+      n++;
+      if (t.state !== 'done') undone = true;
+    }
+    if (n === 0 || undone) out.push(`G3 ${ac.id}(${ac.state}) の地上作業が未完了`);
   }
   const bagIds = full ? Object.keys(state.bags) : state.activeBags;
   for (const id of bagIds) {
     const b = state.bags[id]!;
     const f = state.flights[b.flightId];
     if (!f || (f.direction === 'departure') !== (b.direction === 'departure')) out.push(`B2 ${b.id} の便 ${b.flightId} と方向が不一致`);
-    const depStates = ['checkedIn', 'sorting', 'madeUp', 'onCart', 'loaded', 'leftBehind', 'offloaded'];
-    if (b.direction === 'arrival' && ['checkedIn', 'sorting', 'madeUp', 'loaded', 'leftBehind', 'offloaded'].includes(b.state)) out.push(`B2 到着手荷物 ${b.id} が出発の状態 ${b.state}`);
-    if (b.direction === 'departure' && !depStates.includes(b.state)) out.push(`B2 出発手荷物 ${b.id} が到着の状態 ${b.state}`);
+    if (b.direction === 'arrival' && ARR_BAG_FORBIDDEN.includes(b.state)) out.push(`B2 到着手荷物 ${b.id} が出発の状態 ${b.state}`);
+    if (b.direction === 'departure' && !DEP_BAG_STATES.includes(b.state)) out.push(`B2 出発手荷物 ${b.id} が到着の状態 ${b.state}`);
   }
   if (full) {
     for (const b of Object.values(state.bags)) {
@@ -331,18 +345,30 @@ export function checkPaxInvariants(sim: Simulation, full: boolean): string[] {
     const p = f.pax;
     if (!p.generated) continue;
     if (!full && ((f.direction === 'departure' && p.boarding === 'closed') || (f.direction === 'arrival' && p.exited === p.deplaned))) continue;
-    const groups = (state.flightPax[f.id] ?? []).map((id) => state.paxGroups[id]!);
-    const sum = (pred: (g: (typeof groups)[number]) => boolean) => groups.filter(pred).reduce((s, g) => s + g.count, 0);
+    // 合計は 1 回の走査でまとめて数える（毎 tick 用。検査内容・文言は従来と同じ）
+    const ids = state.flightPax[f.id] ?? [];
+    let all = 0;
+    let boarded = 0;
+    let missed = 0;
+    let exited = 0;
+    for (const id of ids) {
+      const g = state.paxGroups[id]!;
+      all += g.count;
+      if (g.state === 'boarded') boarded += g.count;
+      else if (g.state === 'missed') missed += g.count;
+      else if (g.state === 'exited') exited += g.count;
+    }
     if (f.direction === 'departure') {
-      if (sum(() => true) !== p.booked) out.push(`P1 ${f.number} 予約 ${p.booked} ≠ グループ合計 ${sum(() => true)}`);
-      if (sum((g) => g.state === 'boarded') !== p.boarded) out.push(`P1 ${f.number} 搭乗 ${p.boarded} ≠ 搭乗済みグループ ${sum((g) => g.state === 'boarded')}`);
-      if (sum((g) => g.state === 'missed') !== p.missed) out.push(`P1 ${f.number} 乗り遅れ ${p.missed} ≠ グループ ${sum((g) => g.state === 'missed')}`);
-      for (const g of groups) {
+      if (all !== p.booked) out.push(`P1 ${f.number} 予約 ${p.booked} ≠ グループ合計 ${all}`);
+      if (boarded !== p.boarded) out.push(`P1 ${f.number} 搭乗 ${p.boarded} ≠ 搭乗済みグループ ${boarded}`);
+      if (missed !== p.missed) out.push(`P1 ${f.number} 乗り遅れ ${p.missed} ≠ グループ ${missed}`);
+      for (const id of ids) {
+        const g = state.paxGroups[id]!;
         if (g.state === 'boarded' && (!p.gateId || g.boardedGate !== p.gateId)) out.push(`P2 ${g.id} が自便のゲートを通らずに搭乗済み`);
       }
     } else {
-      if (sum(() => true) !== p.deplaned) out.push(`P1 ${f.number} 降機 ${p.deplaned} ≠ グループ合計 ${sum(() => true)}`);
-      if (sum((g) => g.state === 'exited') !== p.exited) out.push(`P1 ${f.number} 退出 ${p.exited} ≠ グループ ${sum((g) => g.state === 'exited')}`);
+      if (all !== p.deplaned) out.push(`P1 ${f.number} 降機 ${p.deplaned} ≠ グループ合計 ${all}`);
+      if (exited !== p.exited) out.push(`P1 ${f.number} 退出 ${p.exited} ≠ グループ ${exited}`);
     }
   }
   for (const [key, fac] of Object.entries(state.facilities)) {

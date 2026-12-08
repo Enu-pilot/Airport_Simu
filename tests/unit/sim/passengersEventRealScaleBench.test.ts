@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSimulation, stepSimulation } from '../../../src/core/sim/simulation';
@@ -23,6 +23,9 @@ import {
  */
 const SAVE_PATH = resolve(__dirname, '../../../../..', 'user/files/skyport-mainplay1-20261120-2333.skyport.json');
 const MEASURE_TICKS = 3600;
+/** 実セーブは PO の PC にしかない。無い環境では「未検証」として skip する（2026-11-28 PO 承認） */
+const NO_SAVE = !existsSync(SAVE_PATH);
+const UNVERIFIED = NO_SAVE ? '（未検証: 実セーブなし）' : '';
 
 function loadRealProject(): { layout: never; company: never } {
   const project = JSON.parse(readFileSync(SAVE_PATH, 'utf8')) as { layout: never; company: never };
@@ -59,7 +62,7 @@ describe('PERF4 実規模ベンチ（ユーザーの105日目セーブのレイ�
     resetPerfStats();
   });
 
-  it('従来経路とイベント経路の tick 時間を比較する', { timeout: 1_800_000 }, () => {
+  it.skipIf(NO_SAVE)(`従来経路とイベント経路の tick 時間を比較する${UNVERIFIED}`, { timeout: 1_800_000 }, () => {
     setPerfClock(() => performance.now());
     setPaxDetailEnabled(true);
     const legacy = runMode(false, false);
