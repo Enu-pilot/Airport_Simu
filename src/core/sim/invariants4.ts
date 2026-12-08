@@ -11,11 +11,21 @@ export function checkPhase4Invariants(sim: Simulation, full: boolean): string[] 
   const s = sim.state;
   // 毎ティック用（full でない）ときは処理中の便・グループ・手荷物だけを見る（履歴は日をまたいで蓄積するので、
   // 全件走査すると 1 日の計算が履歴の長さに比例して重くなる。本体の checkInvariants と同じ方針）
-  const flightList = full
-    ? Object.values(s.flights)
-    : [...new Set(Object.values(s.aircraft).flatMap((ac) => [ac.arrivalFlightId, ac.departureFlightId]))]
-        .map((id) => s.flights[id])
-        .filter((f) => f !== undefined);
+  let flightList: (typeof s.flights)[string][];
+  if (full) flightList = Object.values(s.flights);
+  else {
+    // 機体の到着便・出発便（初出順・重複なし）。中間配列を作らずに集める
+    const seen = new Set<string>();
+    flightList = [];
+    for (const ac of Object.values(s.aircraft)) {
+      for (const id of [ac.arrivalFlightId, ac.departureFlightId]) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const f = s.flights[id];
+        if (f !== undefined) flightList.push(f);
+      }
+    }
+  }
   const groupList = (full ? Object.keys(s.paxGroups) : s.activePax).map((id) => s.paxGroups[id]).filter((g) => g !== undefined);
   const bagList = (full ? Object.keys(s.bags) : s.activeBags).map((id) => s.bags[id]).filter((b) => b !== undefined);
   // O1: 置き直した機体はちょうど 1 つのスポットを占有し、合成の到着便は旅客・手荷物を持たない

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Rng } from '../../../src/core/rng';
 import { defaultCityNightOps } from '../../../src/core/economy/city';
 import { addTurnaround, stepSimulation } from '../../../src/core/sim/simulation';
-import { setFacilityEventModeForTest, setPaxEventModeForTest } from '../../../src/core/sim/passengers';
+import { isPaxFinal, setFacilityEventModeForTest, setPaxEventModeForTest } from '../../../src/core/sim/passengers';
+import { PAX_FINAL_STATES, type PaxState } from '../../../src/core/sim/types';
 import { setBagEventModeForTest } from '../../../src/core/sim/baggage';
 import { peekPerfSnapshot, resetPerfStats } from '../../../src/core/sim/perfStats';
 import { cityCompany, citySim, DAY_SEC, H, linearLayout } from '../../audit/d_helpers';
@@ -70,5 +71,16 @@ describe('area なしの stranded グループの睡眠（2026-11-28 性能修�
     expect(stranded).toBeGreaterThan(50);
     expect(scale?.paxSleeping ?? 0, JSON.stringify(scale)).toBeGreaterThanOrEqual(stranded);
     expect(scale?.paxAwake ?? 0, JSON.stringify(scale)).toBeLessThan(stranded / 10);
+  });
+});
+
+describe('isPaxFinal（2026-12-08 軽量化: 毎 tick の終端判定を比較で書いたもの）', () => {
+  it('PaxState のすべての値で PAX_FINAL_STATES と同じ判定', () => {
+    // satisfies で PaxState の全値を型検査で強制する（新しい状態を足すと typecheck で気づく）
+    const every = {
+      toAirport: 1, accessWalk: 1, walking: 1, queuing: 1, inService: 1, dwelling: 1, boardingQueue: 1, boarded: 1, waitingBaggage: 1,
+      exited: 1, stranded: 1, waitingFacility: 1, waitingTransport: 1, waitingBus: 1, onBus: 1, missed: 1, cancelled: 1,
+    } satisfies Record<PaxState, 1>;
+    for (const s of Object.keys(every) as PaxState[]) expect(isPaxFinal(s), s).toBe(PAX_FINAL_STATES.includes(s));
   });
 });

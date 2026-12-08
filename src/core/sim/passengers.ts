@@ -319,13 +319,8 @@ export function stepPassengers(sim: Simulation): void {
   const scanCount = idx.scan.length;
   for (const id of idx.scan) stepGroup(sim, state.paxGroups[id]!, occupancy);
   // 終了したグループを処理対象から外す（台帳の activePax も従来どおり同じ条件で落とす）
-  idx.scan = idx.scan.filter((id) => !PAX_FINAL_STATES.includes(state.paxGroups[id]!.state));
-  state.activePax = state.activePax.filter((id) => {
-    const g = state.paxGroups[id]!;
-    if (!PAX_FINAL_STATES.includes(g.state)) return true;
-    occUncount(state, g); // 安全網（PERF4-3）: 終端グループは占有から外す
-    return false;
-  });
+  idx.scan = idx.scan.filter((id) => !isPaxFinal(state.paxGroups[id]!.state));
+  state.activePax = dropFinalPax(state, state.activePax);
   pd?.mark('groups');
   if (facilityEventMode) stepFacilitiesEvent(sim);
   else stepFacilitiesFull(sim);
@@ -949,6 +944,32 @@ function classifySleep(state: SimState, g: PaxGroup): PaxSleepEntry | null {
   }
 }
 
+/** 終端状態か（PAX_FINAL_STATES と同じ集合。毎 tick・グループごとに呼ぶため比較で書く） */
+export const isPaxFinal = (s: PaxGroup['state']): boolean => s === 'boarded' || s === 'exited' || s === 'missed' || s === 'cancelled';
+
+/**
+ * 台帳 activePax から終端グループを落とす（従来の filter と同じ内容・同じ順で occUncount を呼ぶ）。
+ * 終端が 1 件も無い tick は同じ配列をそのまま返し、毎 tick の作り直しを避ける（2026-12-08）
+ */
+function dropFinalPax(state: SimState, ids: string[]): string[] {
+  const groups = state.paxGroups;
+  let first = -1;
+  for (let i = 0; i < ids.length; i++) {
+    if (isPaxFinal(groups[ids[i]!]!.state)) {
+      first = i;
+      break;
+    }
+  }
+  if (first < 0) return ids;
+  const out = ids.slice(0, first);
+  for (let i = first; i < ids.length; i++) {
+    const g = groups[ids[i]!]!;
+    if (!isPaxFinal(g.state)) out.push(ids[i]!);
+    else occUncount(state, g); // 安全網（PERF4-3）: 終端グループは占有から外す
+  }
+  return out;
+}
+
 /** イベント経路のグループ＋施設フェーズ（stepPassengers から呼ばれ、便フェーズは共通） */
 function stepPaxEventPhases(sim: Simulation, pd: ReturnType<typeof paxDetailStart>): void {
   const { state } = sim;
@@ -963,20 +984,24 @@ function stepPaxEventPhases(sim: Simulation, pd: ReturnType<typeof paxDetailStar
   // 睡眠中の検証: 終端は落とし、署名変化・タイマー到来は起こす。それ以外は waitSec だけ進める
   const due: string[] = [];
   if (rt.sleep.size > 0) {
-    for (const [id, e] of rt.sleep) {
-      const g = state.paxGroups[id];
-      if (!g || PAX_FINAL_STATES.includes(g.state)) {
+    // forEach は [id, e] の組を作らないため、眠っているグループが多いときの毎 tick の割り当てを避けられる（2026-12-08）。
+    // 走査順は結果に影響しない（起こすグループは下で発行順に並べ直し、それ以外は自グループの waitSec だけを進める）
+    const now = state.now;
+    const groups = state.paxGroups;
+    rt.sleep.forEach((e, id) => {
+      const g = groups[id];
+      if (!g || isPaxFinal(g.state)) {
         rt.sleep.delete(id);
         if (g) occUncount(state, g); // 安全網: 終端遷移が area を経由しなかった場合の掃除
-        continue;
+        return;
       }
-      if (sleepSignatureChanged(state, e, g) || (e.wakeAt !== null && e.wakeAt <= state.now)) {
+      if (sleepSignatureChanged(state, e, g) || (e.wakeAt !== null && e.wakeAt <= now)) {
         due.push(id);
         rt.sleep.delete(id);
-        continue;
+        return;
       }
       if (e.inc) g.waitSec++;
-    }
+    });
   }
   due.sort((a, b) => paxSeq(a) - paxSeq(b));
   const dueSet = new Set(due);
